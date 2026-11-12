@@ -1,9 +1,13 @@
 # ☉ HELIOS // DIGITAL TWIN — Sistema Solar 3D en Tiempo Real
 
 [![Three.js](https://img.shields.io/badge/Three.js-r160%20WebGL2-000000?style=for-the-badge&logo=threedotjs)](https://threejs.org/)
-[![GLSL Shaders](https://img.shields.io/badge/Shaders-GLSL%204D%20Plasma%20%26%20Rayleigh-0ea5e9?style=for-the-badge)](#arquitectura-gráfica-y-shaders-glsl)
-[![Efemérides](https://img.shields.io/badge/Efemérides-Kepler%20J2000.0-10b981?style=for-the-badge)](#física-orbital-y-efemérides-j2000)
-[![Licencia](https://img.shields.io/badge/Licencia-MIT-f59e0b?style=for-the-badge)](#licencia)
+[![GLSL Shaders](https://img.shields.io/badge/Shaders-GLSL%204D%20Plasma%20%26%20Rayleigh-0ea5e9?style=for-the-badge)](#1-motor-gráfico-3d-fotorrealista-y-shaders-glsl)
+[![Efemérides](https://img.shields.io/badge/Efemérides-Kepler%20J2000.0-10b981?style=for-the-badge)](#2-física-orbital-y-efemérides-j2000)
+[![Netlify Status](https://img.shields.io/badge/Demo%20Live-Netlify-00C7B7?style=for-the-badge&logo=netlify)](https://helios-solar-system-3d.netlify.app)
+[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/fernandovd10-code/solar-system-digital-twin)
+
+🌐 **Demo en Vivo (Netlify):** [https://helios-solar-system-3d.netlify.app](https://helios-solar-system-3d.netlify.app)  
+📦 **Repositorio Oficial (GitHub):** [https://github.com/fernandovd10-code/solar-system-digital-twin](https://github.com/fernandovd10-code/solar-system-digital-twin)
 
 **HELIOS // DIGITAL TWIN** es un observatorio astrofísico y gemelo digital interactivo en 3D del Sistema Solar de vanguardia, desarrollado con **WebGL2 / Three.js**, **Shaders GLSL personalizados**, **Post-Procesado HDR (`UnrealBloomPass` + `ACESFilmicToneMapping`)**, **generación procedural de texturas PBR** y un solucionador numérico de la **Ecuación de Kepler (Época J2000.0)** en tiempo real.
 
@@ -78,7 +82,7 @@ No requiere compilación ni *bundlers* pesados gracias al uso nativo de **ES Mod
 
 ```bash
 # Clonar el repositorio
-git clone https://github.com/fernandovd10/solar-system-digital-twin.git
+git clone https://github.com/fernandovd10-code/solar-system-digital-twin.git
 cd solar-system-digital-twin
 
 # Iniciar un servidor HTTP estático local
