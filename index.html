@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HELIOS // Gemelo Digital 3D del Sistema Solar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Lienzo 3D WebGL2 con Post-Procesado HDR -->
+  <div id="canvas-container" aria-label="Simulación interactiva 3D del Sistema Solar"></div>
+  <div class="viewport-overlay"></div>
+  <div id="labels-layer"></div>
+  <div class="flight-toast" id="flight-toast">MODO TELEMETRÍA ACTIVO</div>
+
+  <!-- Barra de Comando Aeroespacial Superior -->
+  <header class="top-command-bar">
+    <div class="brand-cluster">
+      <div class="brand-emblem">☉</div>
+      <div>
+        <div class="brand-title">
+          HELIOS // DIGITAL TWIN
+          <span class="live-pill">KEPLER J2000 SYNC</span>
+        </div>
+        <div class="brand-subtitle">Observatorio Astrofísico Heliocéntrico 3D en Tiempo Real</div>
+      </div>
+    </div>
+
+    <div class="time-control-cluster">
+      <div class="ephemeris-clock" id="utc-clock">
+        2026-10-31 00:00:00 UTC
+        <span>JD 2461344.50 • J2000 EPHEMERIS</span>
+      </div>
+      <div class="speed-buttons" role="group" aria-label="Velocidad de simulación temporal">
+        <button class="hud-btn" data-speed="0" title="Pausar simulación">⏸</button>
+        <button class="hud-btn" data-speed="0.000011574" title="Tiempo real astronómico (1 seg = 1 seg)">LIVE 1x</button>
+        <button class="hud-btn active" data-speed="1" title="1 día orbital por segundo">1 D/s</button>
+        <button class="hud-btn" data-speed="15" title="15 días orbitales por segundo">15 D/s</button>
+        <button class="hud-btn" data-speed="60" title="2 meses orbitales por segundo">60 D/s</button>
+        <button class="hud-btn" id="btn-sync-now" title="Sincronizar posiciones con la fecha y hora actual de la Tierra">⟳ HOY</button>
+      </div>
+    </div>
+
+    <div class="action-cluster">
+      <button class="hud-btn" id="btn-overview">◎ Vista Heliocéntrica</button>
+      <button class="hud-btn" id="btn-tour">✦ Tour Cinemático</button>
+      <button class="hud-btn" id="btn-cme" title="Disparar Eyección de Masa Coronal (Tormenta Solar)">⚡ Tormenta Solar</button>
+      <button class="hud-btn" id="btn-asteroid-launch" title="Lanzar asteroide con física gravitacional en tiempo real">☄ Lanzar Asteroide</button>
+      <button class="hud-btn" id="btn-audio" title="Activar sintetizador de audio electromagnético espacial">🔇 Audio: OFF</button>
+      <button class="hud-btn" id="btn-scale">Escala: Cinemática</button>
+      <button class="hud-btn" id="btn-compare">⇄ Comparar Mundos</button>
+    </div>
+  </header>
+
+  <!-- Panel de Encuadre y Rotación 3D (3 Barras de Control de Vista) -->
+  <aside class="camera-gimbal-panel" aria-label="Controles de encuadre y rotación de vista">
+    <div class="gimbal-header">
+      <span>ENCUADRE & ROTACIÓN 3D</span>
+      <div class="gimbal-actions">
+        <button class="gimbal-reset-btn" id="btn-center-view" title="Restablecer las 3 barras al centro (0, 0, 0°)">⌖ Centrar</button>
+        <button class="gimbal-reset-btn" id="btn-center-sun" title="Centrar todo el Sistema Solar en el Sol">☉ Sol</button>
+      </div>
+    </div>
+
+    <div class="gimbal-slider-group">
+      <div class="gimbal-slider-row">
+        <div class="gimbal-label-line">
+          <label for="slider-pan-x">↔ Izquierda / Derecha</label>
+          <span class="gimbal-val" id="val-pan-x">0 px</span>
+        </div>
+        <input type="range" id="slider-pan-x" class="hud-range" min="-600" max="600" step="1" value="0" />
+      </div>
+
+      <div class="gimbal-slider-row">
+        <div class="gimbal-label-line">
+          <label for="slider-pan-y">↕ Arriba / Abajo</label>
+          <span class="gimbal-val" id="val-pan-y">0 px</span>
+        </div>
+        <input type="range" id="slider-pan-y" class="hud-range" min="-450" max="450" step="1" value="0" />
+      </div>
+
+      <div class="gimbal-slider-row">
+        <div class="gimbal-label-line">
+          <label for="slider-rotation">⟳ Rotación del Sistema</label>
+          <span class="gimbal-val" id="val-rotation">0°</span>
+        </div>
+        <input type="range" id="slider-rotation" class="hud-range" min="-180" max="180" step="1" value="0" />
+      </div>
+    </div>
+  </aside>
+
+  <!-- Mini Radar Heliocéntrico 2D (Orrery) -->
+  <aside class="orrery-minimap" aria-label="Radar orbital heliocéntrico">
+    <div class="minimap-header">
+      <span>RADAR ECLÍPTICO</span>
+      <span>39.5 UA</span>
+    </div>
+    <canvas id="orrery-canvas" width="166" height="166"></canvas>
+  </aside>
+
+  <!-- Botón flotante para reabrir la tarjeta informativa cuando está oculta -->
+  <button class="reopen-telemetry-btn hidden" id="btn-show-telemetry" title="Mostrar tarjeta informativa del planeta">
+    ◀ Mostrar Tarjeta Info
+  </button>
+
+  <!-- Panel Derecho: Telemetría en Tiempo Real e Inspector del Gemelo Digital -->
+  <aside class="telemetry-panel" id="telemetry-panel" aria-label="Inspector de telemetría planetaria">
+    <div class="panel-header">
+      <div>
+        <span class="planet-category-badge" id="inspector-category">Planeta Rocoso</span>
+        <h1 class="planet-title" id="inspector-title">Tierra</h1>
+        <p class="planet-subtitle" id="inspector-subtitle">Biosfera Oceánica y Geodinamo Activa</p>
+      </div>
+      <button class="hud-btn panel-close-btn" id="btn-hide-telemetry" title="Ocultar tarjeta informativa">✕ Ocultar</button>
+    </div>
+
+    <div class="panel-tabs" role="tablist">
+      <button class="tab-btn active" data-target="tab-telemetry" role="tab">Telemetría</button>
+      <button class="tab-btn" data-target="tab-structure" role="tab">Interior & Clima</button>
+      <button class="tab-btn" data-target="tab-layers" role="tab">Capas 3D</button>
+    </div>
+
+    <div class="panel-body">
+      <!-- Pestaña 1: Telemetría Orbital y Física en Tiempo Real -->
+      <section class="tab-section active" id="tab-telemetry">
+        <p class="planet-desc" id="inspector-desc"></p>
+
+        <div class="live-telemetry-grid">
+          <div class="metric-card">
+            <div class="metric-label">Distancia al Sol (r)</div>
+            <div class="metric-value" id="live-dist-sun">1.0000 UA</div>
+            <div class="metric-sub" id="live-dist-sun-km">149.6 M km</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Distancia a la Tierra</div>
+            <div class="metric-value" id="live-dist-earth">0.000 UA</div>
+            <div class="metric-sub" id="live-light-time">Luz DSN: 0.0 min</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Velocidad Instantánea</div>
+            <div class="metric-value" id="live-orbital-speed">29.78 km/s</div>
+            <div class="metric-sub" id="live-speed-kmh">107,208 km/h</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Anomalía Orbital (ν)</div>
+            <div class="metric-value" id="live-anomaly">142.4°</div>
+            <div class="metric-sub"> Solucionador Kepler</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Radio Ecuatorial</div>
+            <div class="metric-value" id="stat-radius">6,371 km</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Gravedad Superficial</div>
+            <div class="metric-value" id="stat-gravity">9.81 m/s²</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Período de Rotación</div>
+            <div class="metric-value" id="stat-rotation">23.9 h</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Inclinación Axial</div>
+            <div class="metric-value" id="stat-tilt">23.44°</div>
+          </div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-label">Rango Térmico Superficial / Fotosférico</div>
+          <div class="metric-value" id="stat-temp">+15 °C Media</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-label">Satélites y Sistema Orbital</div>
+          <div class="metric-value" id="stat-moons">1 Satélite (Luna)</div>
+        </div>
+
+        <div class="mission-box">
+          <strong>Misiones Espaciales Activas & Exploración</strong>
+          <span id="inspector-mission"></span>
+        </div>
+      </section>
+
+      <!-- Pestaña 2: Estructura Interna y Atmósfera -->
+      <section class="tab-section" id="tab-structure">
+        <div class="cutaway-visualizer">
+          <div id="cutaway-svg-holder"></div>
+          <div class="layers-list" id="layers-list"></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-label" style="margin-bottom:8px;">Composición Química Espectral</div>
+          <div class="comp-bar-group" id="atmosphere-comp-list"></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-label">Presión Atmosférica</div>
+          <div class="metric-value" id="stat-pressure">1.013 bar</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-label">Campo Magnético & Magnetosfera</div>
+          <div class="metric-value" id="stat-magnetic">0.25 – 0.65 Gauss</div>
+        </div>
+      </section>
+
+      <!-- Pestaña 3: Control de Capas 3D y Sandbox Astrofísico -->
+      <section class="tab-section" id="tab-layers">
+        <div class="metric-card">
+          <div class="gimbal-label-line" style="margin-bottom:6px;">
+            <span class="metric-label">Luminosidad Estelar Solar (L☉)</span>
+            <span class="gimbal-val" id="val-solar-lum">1.00 L☉</span>
+          </div>
+          <input type="range" id="slider-solar-lum" class="hud-range" min="0.4" max="2.8" step="0.05" value="1.0" />
+          <div class="metric-sub" id="habitable-zone-readout" style="margin-top:6px;">Zona Habitable: 0.95 – 1.68 UA (Tierra Óptima)</div>
+        </div>
+
+        <div class="layer-toggles-grid">
+          <label class="toggle-row">
+            <span>Corte Transversal 3D del Núcleo Planetario</span>
+            <input type="checkbox" id="chk-cutaway3d" />
+          </label>
+          <label class="toggle-row">
+            <span>Sondas NASA (Voyager 1, JWST, Parker) + Red DSN</span>
+            <input type="checkbox" id="chk-probes" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Cometa Halley con Cola Iónica Solar</span>
+            <input type="checkbox" id="chk-comet" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Zona de Habitabilidad Estelar (Goldilocks)</span>
+            <input type="checkbox" id="chk-habitable" />
+          </label>
+          <label class="toggle-row">
+            <span>Modo Pilotaje Navegación WASD + Q/E</span>
+            <input type="checkbox" id="chk-wasd" />
+          </label>
+          <label class="toggle-row">
+            <span>Trazos de Órbitas Keplerianas 3D</span>
+            <input type="checkbox" id="chk-orbits" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Etiquetas HUD y Telemetría UA</span>
+            <input type="checkbox" id="chk-labels" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Cinturón de Asteroides y Kuiper (4,800 rocas)</span>
+            <input type="checkbox" id="chk-asteroids" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Post-Procesado HDR UnrealBloom</span>
+            <input type="checkbox" id="chk-bloom" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Líneas de Magnetosfera Dipolar & Auroras</span>
+            <input type="checkbox" id="chk-magnetosphere" />
+          </label>
+          <label class="toggle-row">
+            <span>Capa de Nubes Atmosféricas Dinámicas</span>
+            <input type="checkbox" id="chk-clouds" checked />
+          </label>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Dock Inferior de Selección Rápida de Cuerpos Celestes -->
+  <nav class="planetary-dock" id="planetary-dock" aria-label="Selector de planetas y cuerpos del Sistema Solar"></nav>
+
+  <!-- Modal Comparador Planetario con Light-Dismiss Nativo (closedby="any") -->
+  <dialog class="comparator-dialog" id="comparator-dialog" closedby="any">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <span class="planet-category-badge">ANÁLISIS COMPARATIVO</span>
+        <h2 style="font-size:20px;">Comparador Astrofísico de Mundos</h2>
+      </div>
+      <button class="hud-btn" id="btn-close-dialog">✕ Cerrar</button>
+    </div>
+
+    <div class="compare-controls">
+      <select class="compare-select" id="compare-select-a" aria-label="Primer cuerpo celeste"></select>
+      <span style="font-family:var(--font-mono); color:var(--accent-cyan);">VS</span>
+      <select class="compare-select" id="compare-select-b" aria-label="Segundo cuerpo celeste"></select>
+    </div>
+
+    <table class="compare-table">
+      <tbody id="compare-tbody"></tbody>
+    </table>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
