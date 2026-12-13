@@ -1,0 +1,12 @@
+{
+  "name": "helios-solar-system-3d",
+  "version": "2.0.0",
+  "description": "Observatorio astrofísico y gemelo digital 3D del Sistema Solar con efemérides Kepler J2000.0, shaders GLSL y cálculos de transferencia interplanetaria.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check ephemeris.js solarData.js shaders.js app.js"
+  },
+  "license": "MIT"
+}

@@ -259,6 +259,35 @@ html, body {
   gap: 4px;
 }
 
+.epoch-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.epoch-select,
+.epoch-date {
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-primary);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+
+.epoch-select {
+  max-width: 190px;
+}
+
+.epoch-select:focus,
+.epoch-date:focus {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+}
+
 .hud-btn {
   background: rgba(15, 23, 42, 0.75);
   color: var(--text-secondary);
@@ -904,6 +933,62 @@ dialog.comparator-dialog::backdrop {
   color: var(--text-secondary);
   font-size: 11px;
   text-transform: uppercase;
+}
+
+.hohmann-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(16, 185, 129, 0.08));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+}
+
+.hohmann-header {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent-cyan);
+  margin-bottom: 10px;
+}
+
+.hohmann-empty {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.hohmann-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hohmann-stat {
+  background: rgba(3, 8, 18, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hohmann-stat span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.hohmann-stat strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+@media (max-width: 720px) {
+  .hohmann-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1024px) {

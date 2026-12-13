@@ -7,6 +7,15 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { SOLAR_SYSTEM_DATA } from './solarData.js';
 import {
+  HISTORICAL_EPOCHS,
+  computeOrbitalPosition3D,
+  computeBodyEphemeris,
+  computeEuclideanDistanceAU,
+  computeLightTimeSeconds,
+  computeHohmannTransfer,
+  dateToJulianDate
+} from './ephemeris.js';
+import {
   SUN_VERTEX_SHADER,
   SUN_FRAGMENT_SHADER,
   ATMOSPHERE_VERTEX_SHADER,
@@ -432,6 +441,7 @@ function buildSolarSystem() {
       orbitLine,
       moonEntries,
       tag,
+      helioAU: { x: data.semiMajorAxisAU, y: 0, z: 0 },
       currentRadiusAU: data.semiMajorAxisAU,
       currentSpeedKms: data.meanOrbitalSpeedKms,
       trueAnomalyDeg: 0
@@ -470,36 +480,24 @@ function createMagnetosphereLines(radius, colorHex) {
 
 // Solucionador de la Ecuación de Kepler (E - e*sin(E) = M) mediante iteración de Newton-Raphson
 function computeKeplerPosition(data, meanAnomalyRad) {
-  const a = data.visualOrbitRadius;
-  const e = data.eccentricity || 0;
-  const inc = THREE.MathUtils.degToRad(data.inclinationDeg || 0);
-  const omega = THREE.MathUtils.degToRad(data.argumentOfPerihelion || 0);
-
-  let E = meanAnomalyRad;
-  for (let iter = 0; iter < 5; iter++) {
-    E = E - (E - e * Math.sin(E) - meanAnomalyRad) / (1 - e * Math.cos(E));
-  }
-
-  const xv = a * (Math.cos(E) - e);
-  const zv = a * Math.sqrt(1 - e * e) * Math.sin(E);
-
-  // Rotar por el argumento del perihelio y aplicar inclinación orbital
-  const x = xv * Math.cos(omega) - zv * Math.sin(omega);
-  const zFlat = xv * Math.sin(omega) + zv * Math.cos(omega);
-  const y = zFlat * Math.sin(inc);
-  const z = zFlat * Math.cos(inc);
-
-  return new THREE.Vector3(x, y, z);
+  const pos = computeOrbitalPosition3D(
+    {
+      a: data.visualOrbitRadius,
+      e: data.eccentricity || 0,
+      incDeg: data.inclinationDeg || 0,
+      omegaDeg: data.argumentOfPerihelion || 0,
+      ascNodeDeg: data.longitudeAscendingNode || 0
+    },
+    meanAnomalyRad
+  );
+  return new THREE.Vector3(pos.x, pos.y, pos.z);
 }
 
 // Cálculo de posiciones orbitales reales para cualquier fecha juliana / timestamp
-const J2000_MS = Date.UTC(2000, 0, 1, 12, 0, 0);
-
 function updateEphemeris(dtSeconds) {
   if (!state.isPaused) {
     state.simTimeMs += dtSeconds * state.timeWarpDaysPerSec * 86400000;
   }
-  const daysSinceJ2000 = (state.simTimeMs - J2000_MS) / 86400000;
 
   const earthEntry = bodyEntries.get('earth');
 
@@ -510,25 +508,12 @@ function updateEphemeris(dtSeconds) {
       return;
     }
 
-    const M0 = THREE.MathUtils.degToRad(d.meanAnomalyJ2000 || 0);
-    const n = (2 * Math.PI) / d.orbitalPeriodDays;
-    const M = (M0 + n * daysSinceJ2000) % (Math.PI * 2);
-
-    const pos = computeKeplerPosition(d, M);
-    entry.rootGroup.position.copy(pos);
-
-    // Anomalía verdadera y distancia heliocéntrica real instantánea (r = a(1 - e*cosE))
-    const e = d.eccentricity || 0;
-    let E = M;
-    for (let i = 0; i < 4; i++) {
-      E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
-    }
-    const rAU = d.semiMajorAxisAU * (1 - e * Math.cos(E));
-    entry.currentRadiusAU = rAU;
-
-    // Ecuación vis-viva para la velocidad orbital instantánea: v = 29.78 * sqrt(2/r - 1/a)
-    entry.currentSpeedKms = 29.7847 * Math.sqrt(Math.max(0.0001, 2 / rAU - 1 / d.semiMajorAxisAU));
-    entry.trueAnomalyDeg = ((THREE.MathUtils.radToDeg(M) % 360) + 360) % 360;
+    const eph = computeBodyEphemeris(d, state.simTimeMs);
+    entry.rootGroup.position.set(eph.visualPos.x, eph.visualPos.y, eph.visualPos.z);
+    entry.helioAU = eph.helioAU;
+    entry.currentRadiusAU = eph.rAU;
+    entry.currentSpeedKms = eph.speedKms;
+    entry.trueAnomalyDeg = eph.trueAnomalyDeg;
 
     // Rotación axial propia
     const rotSign = d.rotationPeriodHours < 0 ? -1 : 1;
@@ -566,8 +551,16 @@ function updateHUDAndCamera(dtSeconds) {
   // Reloj astronómico UTC + Fecha Juliana
   const currentDate = new Date(state.simTimeMs);
   const isoStr = currentDate.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-  const julianDate = (state.simTimeMs / 86400000 + 2440587.5).toFixed(2);
+  const julianDate = dateToJulianDate(state.simTimeMs).toFixed(2);
   document.getElementById('utc-clock').innerHTML = `${isoStr}<span>JD ${julianDate} • J2000 EPHEMERIS</span>`;
+
+  const datePickerEl = document.getElementById('epoch-date-picker');
+  if (datePickerEl && document.activeElement !== datePickerEl) {
+    const isoDay = currentDate.toISOString().slice(0, 10);
+    if (datePickerEl.value !== isoDay) {
+      datePickerEl.value = isoDay;
+    }
+  }
 
   // Seguimiento orbital del cuerpo seleccionado
   const selectedEntry = bodyEntries.get(state.selectedId);
@@ -630,11 +623,15 @@ function updateHUDAndCamera(dtSeconds) {
     }
 
     if (distToEarthEl && earthEntry) {
-      const sceneDist = selectedEntry.rootGroup.position.distanceTo(earthEntry.rootGroup.position);
-      const approxAU = d.id === 'earth' ? 0 : Math.abs(selectedEntry.currentRadiusAU - earthEntry.currentRadiusAU) * 0.65 + (sceneDist / 50) * 0.35;
-      const lightMinutes = (approxAU * 8.3167).toFixed(2);
-      distToEarthEl.textContent = d.id === 'earth' ? '0.000 UA (Origen)' : `${approxAU.toFixed(3)} UA`;
-      document.getElementById('live-light-time').textContent = d.id === 'earth' ? 'Latencia DSN: 0.0 s' : `Luz DSN: ${lightMinutes} min`;
+      const earthDistAU = d.id === 'earth' ? 0 : computeEuclideanDistanceAU(selectedEntry.helioAU, earthEntry.helioAU);
+      const lightSeconds = computeLightTimeSeconds(earthDistAU);
+      const lightMinutes = (lightSeconds / 60).toFixed(2);
+      distToEarthEl.textContent = d.id === 'earth' ? '0.000 UA (Origen)' : `${earthDistAU.toFixed(3)} UA`;
+      document.getElementById('live-light-time').textContent = d.id === 'earth'
+        ? 'Latencia DSN: 0.0 s'
+        : lightSeconds < 120
+          ? `Luz DSN: ${lightSeconds.toFixed(1)} s`
+          : `Luz DSN: ${lightMinutes} min`;
     }
 
     if (speedEl) {
@@ -911,9 +908,48 @@ function initUI() {
     });
   });
 
+  // Selector de Épocas Históricas y Salto Directo de Fecha UTC
+  const epochPresetEl = document.getElementById('epoch-preset');
+  const epochDatePickerEl = document.getElementById('epoch-date-picker');
+
+  if (epochPresetEl) {
+    epochPresetEl.innerHTML = HISTORICAL_EPOCHS.map(
+      (ep) => `<option value="${ep.id}">${ep.label}</option>`
+    ).join('');
+
+    epochPresetEl.addEventListener('change', (e) => {
+      const preset = HISTORICAL_EPOCHS.find((ep) => ep.id === e.target.value);
+      if (!preset) return;
+      state.simTimeMs = preset.isoDate ? Date.parse(preset.isoDate) : Date.now();
+      if (epochDatePickerEl) {
+        epochDatePickerEl.value = new Date(state.simTimeMs).toISOString().slice(0, 10);
+      }
+      if (preset.focusId) {
+        selectCelestialBody(preset.focusId);
+      }
+      showToast(`📅 ÉPOCA: ${preset.label} — ${preset.description}`);
+    });
+  }
+
+  if (epochDatePickerEl) {
+    epochDatePickerEl.value = new Date(state.simTimeMs).toISOString().slice(0, 10);
+    epochDatePickerEl.addEventListener('change', (e) => {
+      if (!e.target.value) return;
+      const parsedMs = Date.parse(`${e.target.value}T12:00:00Z`);
+      if (!Number.isFinite(parsedMs)) return;
+      state.simTimeMs = parsedMs;
+      showToast(`📅 EFEMÉRIDES SINCRONIZADAS A ${e.target.value} 12:00 UTC`);
+    });
+  }
+
   // Botón de sincronización con efemérides en tiempo real actual (NOW)
   document.getElementById('btn-sync-now').addEventListener('click', () => {
     state.simTimeMs = Date.now();
+    if (epochPresetEl) epochPresetEl.value = 'now';
+    if (epochDatePickerEl) {
+      epochDatePickerEl.value = new Date(state.simTimeMs).toISOString().slice(0, 10);
+    }
+    showToast('⟳ Sincronizado con la fecha y hora UTC actual');
   });
 
   // Vista Heliocéntrica Cenital Panorámica
@@ -1094,6 +1130,31 @@ function initUI() {
       <tr><td>${a.tempDisplay}</td><td>Temperatura</td><td>${b.tempDisplay}</td></tr>
       <tr><td>${a.moonsCount}</td><td>Satélites Naturales</td><td>${b.moonsCount}</td></tr>
     `;
+
+    const hohmannBox = document.getElementById('hohmann-summary');
+    if (hohmannBox) {
+      const hohmann = computeHohmannTransfer(a, b);
+      if (!hohmann) {
+        hohmannBox.innerHTML = `
+          <div class="hohmann-header">TRANSFERENCIA DE HOHMANN INTERPLANETARIA</div>
+          <div class="hohmann-empty">Selecciona dos cuerpos planetarios distintos (no el Sol) para calcular la ventana orbital, Δv y duración del tránsito.</div>
+        `;
+      } else {
+        const synodicStr = hohmann.synodicPeriodDays
+          ? `${hohmann.synodicPeriodDays.toFixed(0)} días`
+          : 'N/A';
+        hohmannBox.innerHTML = `
+          <div class="hohmann-header">TRANSFERENCIA DE HOHMANN · ${hohmann.fromName.toUpperCase()} → ${hohmann.toName.toUpperCase()}</div>
+          <div class="hohmann-grid">
+            <div class="hohmann-stat"><span>Δv₁ Inyección</span><strong>${hohmann.deltaV1Kms.toFixed(2)} km/s</strong></div>
+            <div class="hohmann-stat"><span>Δv₂ Captura</span><strong>${hohmann.deltaV2Kms.toFixed(2)} km/s</strong></div>
+            <div class="hohmann-stat"><span>Δv Total</span><strong>${hohmann.totalDeltaVKms.toFixed(2)} km/s</strong></div>
+            <div class="hohmann-stat"><span>Tiempo de Tránsito</span><strong>${hohmann.transferTimeDays.toFixed(1)} días</strong></div>
+            <div class="hohmann-stat"><span>Ventana Sinódica</span><strong>${synodicStr}</strong></div>
+          </div>
+        `;
+      }
+    }
   };
 
   selA.addEventListener('change', updateComparisonTable);

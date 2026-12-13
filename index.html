@@ -31,7 +31,7 @@
       <div>
         <div class="brand-title">
           HELIOS // DIGITAL TWIN
-          <span class="live-pill">KEPLER J2000 SYNC</span>
+          <span class="live-pill">KEPLER J2000 v2.0</span>
         </div>
         <div class="brand-subtitle">Observatorio Astrofísico Heliocéntrico 3D en Tiempo Real</div>
       </div>
@@ -49,6 +49,10 @@
         <button class="hud-btn" data-speed="15" title="15 días orbitales por segundo">15 D/s</button>
         <button class="hud-btn" data-speed="60" title="2 meses orbitales por segundo">60 D/s</button>
         <button class="hud-btn" id="btn-sync-now" title="Sincronizar posiciones con la fecha y hora actual de la Tierra">⟳ HOY</button>
+      </div>
+      <div class="epoch-controls" role="group" aria-label="Selector de épocas históricas y fecha UTC">
+        <select id="epoch-preset" class="epoch-select" aria-label="Época o misión histórica"></select>
+        <input type="date" id="epoch-date-picker" class="epoch-date" aria-label="Fecha UTC de efemérides" />
       </div>
     </div>
 
@@ -297,6 +301,8 @@
     <table class="compare-table">
       <tbody id="compare-tbody"></tbody>
     </table>
+
+    <div id="hohmann-summary" class="hohmann-box"></div>
   </dialog>
 
   <script type="module" src="./app.js"></script>
